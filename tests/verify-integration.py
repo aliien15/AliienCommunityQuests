@@ -5,6 +5,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import zipfile
@@ -18,9 +19,31 @@ ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
 artifact = pom.findtext('m:artifactId', namespaces=ns)
 version = pom.findtext('m:version', namespaces=ns)
 jar = root / f'target/{artifact}-{version}.jar'
+reports = root / 'target/surefire-reports'
+suites = set()
+for report in reports.glob('TEST-*.xml'):
+    suite = ET.parse(report).getroot()
+    suites.add(suite.attrib['name'])
+    assert suite.findall('testcase'), f'Empty test suite: {report}'
+    assert not any(suite.findall('.//' + tag) for tag in ('error', 'failure', 'skipped')), report
+expected_suites = {
+    'quests.QuestConfigTest', 'quests.QuestProgressTest', 'quests.QuestPermissionsTest',
+    'quests.QuestLifecycleTest', 'quests.QuestEventTest', 'quests.QuestMenuTest',
+}
+assert expected_suites <= suites, expected_suites - suites
+assert (root / 'target/site/jacoco/jacoco.xml').is_file(), 'Missing coverage report'
 private = 'com/aliiensmp/aliienCommunityQuests/core/'
 with zipfile.ZipFile(jar) as archive:
     names = set(archive.namelist())
+    descriptor = archive.read('plugin.yml').decode()
+    main = 'com.aliiensmp.aliienCommunityQuests.AliienCommunityQuests'
+    for line in (f'name: {artifact}', f"version: '{version}'", f'main: {main}', "api-version: '1.21.1'", 'folia-supported: true'):
+        assert line in descriptor.splitlines(), line
+    assert {main.replace('.', '/') + '.class', 'settings.yml', 'main-menu.yml',
+            'quests.yml', 'formatting.yml', 'messages.yml',
+            'com/aliiensmp/aliienCommunityQuests/lib/acf/PaperCommandManager.class'} <= names
+    forbidden = ('org/junit/', 'junit/', 'org/mockito/', 'org/mockbukkit/', 'be/seeseemelk/mockbukkit/', 'quests/', 'probe/')
+    assert not any(name.startswith(forbidden) for name in names), 'Test code in release'
     for cls in ('AliienCore', 'lib/hikari/HikariDataSource', 'lib/boostedyaml/YamlDocument'):
         assert private + cls + '.class' in names, cls
     assert not any(name.startswith(('com/aliiensmp/core/', 'com/zaxxer/hikari/',
@@ -45,7 +68,6 @@ server_classpath = (root / 'target/integration-classpath.txt').read_text().strip
 server_classpath = [path for path in server_classpath
                     if '/com/aliiensmp/AliienCore/' not in path.replace('\\', '/')]
 # Resolve exactly the runtime libraries declared in plugin.yml, including their dependencies.
-descriptor = (root / 'src/main/resources/plugin.yml').read_text()
 block = re.search(r'(?m)^libraries:\n((?:[ \t]+.*\n)*)', descriptor)
 if block is None:
     raise SystemExit('Missing server library declarations')
@@ -75,3 +97,7 @@ with tempfile.TemporaryDirectory(prefix='cq-integration-') as output:
     subprocess.run(['javac', '-proc:none', '-cp', classpath, '-d', str(output),
                     str(root / 'tests/IntegrationSmoke.java')], check=True)
     subprocess.run(['java', '-cp', os.pathsep.join((str(output), classpath)), 'IntegrationSmoke'], check=True)
+
+release = root / 'target/release'
+release.mkdir(exist_ok=True)
+shutil.copyfile(jar, release / f'{artifact}.jar')

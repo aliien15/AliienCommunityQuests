@@ -1,7 +1,7 @@
 name: AliienCommunityQuests
 version: '${version}'
 main: com.aliiensmp.aliienCommunityQuests.AliienCommunityQuests
-api-version: '1.21'
+api-version: '1.21.1'
 folia-supported: true
 load: POSTWORLD
 softdepend: [PlaceholderAPI]

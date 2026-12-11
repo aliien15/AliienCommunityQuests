@@ -21,7 +21,7 @@ A high-performance, fully asynchronous community quest system built for modern M
 
 ### Prerequisites
 * **Java 21** or higher.
-* **Paper / Folia 1.21** or higher.
+* **Paper / Folia 1.21.1 through 26.3.0**.
 
 ### Installation
 1. Drop the `AliienCommunityQuests.jar` into your server's `plugins` folder.

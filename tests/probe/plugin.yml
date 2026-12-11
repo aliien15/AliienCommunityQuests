@@ -1,0 +1,6 @@
+name: AliienCommunityQuestsCompatibility
+version: '1'
+main: probe.QuestsProbe
+api-version: '1.21.1'
+folia-supported: true
+depend: [AliienCommunityQuests]

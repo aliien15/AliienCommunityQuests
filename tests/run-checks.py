@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The same build and packaged-JAR checks used by pre-push and CI."""
+"""The same build and packaged-JAR checks used by manual verification and CI."""
 import argparse
 from pathlib import Path
 import shutil
@@ -22,7 +22,7 @@ def verify(directory):
 
 
 if args.isolated:
-    with tempfile.TemporaryDirectory(prefix='cq-pre-push-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='cq-verify-') as temporary:
         checkout = Path(temporary)
         shutil.copy2(root / 'pom.xml', checkout / 'pom.xml')
         for directory in ('src', 'tests', '.mvn'):
