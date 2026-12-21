@@ -14,6 +14,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.logging.Level;
 
 public final class QuestsProbe extends JavaPlugin {
     private final Map<String, Boolean> assertions = new LinkedHashMap<>();
@@ -68,10 +69,7 @@ public final class QuestsProbe extends JavaPlugin {
                                                 .allMatch(Boolean::booleanValue));
                             } catch (Throwable failure) {
                                 getLogger()
-                                        .log(
-                                                java.util.logging.Level.SEVERE,
-                                                "Quest probe failed",
-                                                failure);
+                                        .log(Level.SEVERE, "Compatibility probe failed", failure);
                                 task.cancel();
                                 finish(false);
                             }

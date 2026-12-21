@@ -1,9 +1,11 @@
 """Offline regression tests for version coverage and CI failure detection."""
 
+import io
 import json
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -117,7 +119,7 @@ class MatrixTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
-    def simulate(self, result, returncode=0):
+    def simulate(self, result, returncode=0, console=""):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             plugin = root / "probe.jar"
@@ -129,6 +131,7 @@ class RunnerTests(unittest.TestCase):
             process.poll.side_effect = [None, None, returncode] if result is not None else [returncode] * 4
 
             def start(*args, **kwargs):
+                kwargs["stdout"].write(console)
                 if result is not None:
                     output = directory / "plugins/AliienCommunityQuestsCompatibility/result.json"
                     output.parent.mkdir()
@@ -149,7 +152,32 @@ class RunnerTests(unittest.TestCase):
                 )
 
     def test_accepts_completed_probe_on_expected_runtime(self):
-        self.simulate({"success": True, "minecraft": "26.3", "platform": "paper", "assertions": {"generated": True}})
+        with redirect_stderr(io.StringIO()) as errors:
+            self.simulate(
+                {"success": True, "minecraft": "26.3", "platform": "paper", "assertions": {"generated": True}},
+                console="Server started\n",
+            )
+        self.assertEqual(errors.getvalue(), "")
+
+    def test_failed_probe_shows_exception_even_after_long_shutdown(self):
+        stack = [
+            "[ERROR] Compatibility probe failed",
+            "java.lang.IllegalStateException: quest unavailable",
+            "    at probe.QuestsProbe.onEnable(QuestsProbe.java:40)",
+            "Caused by: java.io.IOException: storage unavailable",
+        ]
+        lines = stack + [f"Shutdown {i}" for i in range(150)]
+        with redirect_stderr(io.StringIO()) as errors:
+            with self.assertRaisesRegex(RuntimeError, "Probe failed or never completed"):
+                self.simulate({"success": False}, console="Server started\n" + "\n".join(lines))
+        self.assertEqual(errors.getvalue().splitlines()[1:], ["| " + line for line in lines[:100]])
+
+    def test_server_crash_without_marker_shows_last_100_lines(self):
+        lines = [f"Loading world {i}" for i in range(150)] + ["Server crashed"]
+        with redirect_stderr(io.StringIO()) as errors:
+            with self.assertRaisesRegex(RuntimeError, "Server exited before shutdown was requested"):
+                self.simulate(None, returncode=1, console="\n".join(lines))
+        self.assertEqual(errors.getvalue().splitlines()[1:], ["| " + line for line in lines[-100:]])
 
     def test_rejects_missing_result_wrong_runtime_wrong_platform_and_nonzero_exit(self):
         for result, code in [
